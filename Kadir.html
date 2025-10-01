@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Advance Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chosen Palette: Warm Neutral Gray -->
+    <!-- Application Structure Plan: A three-part SPA: a top 'Control Panel' for initial setup (Advance, Rate), a central 'Log Table' for displaying results, and a bottom 'Entry Form' for daily input. This task-oriented design separates configuration from daily action, making the user flow clear and efficient: set parameters, then add entries repeatedly. The dynamic table provides immediate feedback and a running history, directly fulfilling the user's request for an "auto excel sheet" experience in a web format. -->
+    <!-- Visualization & Content Choices: 
+        - Report Info: Starting Advance, Deduction Rate. -> Goal: Inform/Configure. -> Presentation: Labeled HTML `<input>` fields. -> Interaction: User types values. -> Justification: Direct and standard method for user input. -> Library/Method: Vanilla JS.
+        - Report Info: Daily Entries (Date, Title, Units, Status). -> Goal: Organize/Display. -> Presentation: Dynamic HTML `<table>` with status coloring and an interactive "Action" column. -> Interaction: Table rows are added automatically via a separate entry form. Users can click a "Mark Delivered" button to update the status of existing entries instantly, or an "Edit" button to change the date/description/status using a modal. -> Justification: A table is the universally understood format for chronological log data. Color coding and action buttons provide immediate visual and interactive feedback, supporting data correction via the modal.
+        - Report Info: Calculated Deduction & Running Balance. -> Goal: Inform. -> Presentation: Columns within the HTML `<table>`. -> Interaction: Non-interactive, values are calculated by JS and displayed. -> Justification: Integrates results directly with the input that generated them, providing clear, immediate feedback. -> Library/Method: Vanilla JS. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        .table-responsive {
+            display: block;
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 p-4 sm:p-6 lg:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-gray-900">Advance Deduction Tracker</h1>
+            <p class="mt-2 text-md text-gray-600">Enter your starting values, then add daily entries to automatically track your balance.</p>
+        </header>
+
+        <main>
+            <!-- Control Panel -->
+            <section id="control-panel" class="bg-white p-6 rounded-xl shadow-md mb-8">
+                <h2 class="text-xl font-semibold mb-4 text-gray-700">1. Control Panel</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label for="starting-advance" class="block text-sm font-medium text-gray-600 mb-1">Starting Advance ($)</label>
+                        <input type="number" id="starting-advance" placeholder="e.g., 500" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+                    <div>
+                        <label for="deduction-rate" class="block text-sm font-medium text-gray-600 mb-1">Deduction Rate ($ per Unit)</label>
+                        <input type="number" id="deduction-rate" placeholder="e.g., 10" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Daily Entry Form -->
+            <section id="entry-form-section" class="bg-white p-6 rounded-xl shadow-md mb-8">
+                 <h2 class="text-xl font-semibold mb-4 text-gray-700">2. Add New Entry</h2>
+                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 items-end">
+                    <div>
+                        <label for="entry-date" class="block text-sm font-medium text-gray-600 mb-1">Date</label>
+                        <input type="date" id="entry-date" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+                    <div>
+                        <label for="entry-title" class="block text-sm font-medium text-gray-600 mb-1">EIN Title / Description</label>
+                        <input type="text" id="entry-title" placeholder="e.g., Project Alpha" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+                    <div>
+                        <label for="daily-units" class="block text-sm font-medium text-gray-600 mb-1">No of EIN</label>
+                        <input type="number" id="daily-units" placeholder="e.g., 5" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+                    <div>
+                        <label for="entry-status" class="block text-sm font-medium text-gray-600 mb-1">Order Status</label>
+                        <select id="entry-status" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                            <option value="In Process">In Process</option>
+                            <option value="Delivered">Delivered</option>
+                        </select>
+                    </div>
+                    <button id="add-entry-btn" class="w-full lg:w-auto p-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition duration-150 ease-in-out h-12 col-span-1 sm:col-span-2 lg:col-span-1">
+                        Add Entry
+                    </button>
+                </div>
+                <div id="error-message" class="text-red-500 mt-4 text-sm"></div>
+            </section>
+
+            <!-- Daily Log -->
+            <section id="daily-log" class="bg-white p-6 rounded-xl shadow-md">
+                <h2 class="text-xl font-semibold mb-4 text-gray-700">3. Running Log</h2>
+                <div class="table-responsive">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">No of EIN</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Deduction</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Running Balance</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th> <!-- NEW ACTION HEADER -->
+                            </tr>
+                        </thead>
+                        <tbody id="log-table-body" class="bg-white divide-y divide-gray-200">
+                            <!-- JS will populate this -->
+                        </tbody>
+                    </table>
+                </div>
+                 <p id="no-entries-message" class="text-center text-gray-500 py-8">No entries added yet.</p>
+            </section>
+        </main>
+    </div>
+
+    <!-- Edit Modal Structure -->
+    <div id="edit-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md m-4">
+            <h3 class="text-xl font-bold text-gray-800 mb-4">Edit Entry</h3>
+            
+            <div class="mb-4">
+                <label for="edit-date" class="block text-sm font-medium text-gray-600 mb-1">Date</label>
+                <input type="date" id="edit-date" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+            </div>
+
+            <div class="mb-4">
+                <label for="edit-status" class="block text-sm font-medium text-gray-600 mb-1">Order Status</label>
+                <select id="edit-status" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    <option value="In Process">In Process</option>
+                    <option value="Delivered">Delivered</option>
+                </select>
+            </div>
+
+            <div class="mb-6">
+                <label for="edit-title" class="block text-sm font-medium text-gray-600 mb-1">EIN Title / Description</label>
+                <input type="text" id="edit-title" placeholder="Description" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:focus:border-blue-500 transition">
+            </div>
+            
+            <div id="edit-error-message" class="text-red-500 mt-2 mb-4 text-sm"></div>
+
+            <div class="flex justify-end space-x-3">
+                <button id="close-modal-btn" class="py-2 px-4 bg-gray-200 text-gray-700 font-medium rounded-lg hover:bg-gray-300 transition">Cancel</button>
+                <button id="save-edit-btn" class="py-2 px-4 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 transition">Save Changes</button>
+            </div>
+        </div>
+    </div>
+    <!-- End Edit Modal Structure -->
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const startingAdvanceInput = document.getElementById('starting-advance');
+            const deductionRateInput = document.getElementById('deduction-rate');
+            const entryDateInput = document.getElementById('entry-date');
+            const entryTitleInput = document.getElementById('entry-title');
+            const dailyUnitsInput = document.getElementById('daily-units');
+            const entryStatusInput = document.getElementById('entry-status');
+            const addEntryBtn = document.getElementById('add-entry-btn');
+            const logTableBody = document.getElementById('log-table-body');
+            const errorMessage = document.getElementById('error-message');
+            const noEntriesMessage = document.getElementById('no-entries-message');
+
+            const editModal = document.getElementById('edit-modal');
+            const editDateInput = document.getElementById('edit-date');
+            const editTitleInput = document.getElementById('edit-title');
+            // NEW: Status input in modal
+            const editStatusInput = document.getElementById('edit-status');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+            const saveEditBtn = document.getElementById('save-edit-btn');
+            const editErrorMessage = document.getElementById('edit-error-message');
+
+            let entries = [];
+            let currentEditIndex = -1;
+            
+            entryDateInput.valueAsDate = new Date();
+
+            const formatCurrency = (amount) => {
+                return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+            };
+
+            // Helper function to convert formatted date string (MM/DD/YYYY) to YYYY-MM-DD for date input
+            const convertToDateInputFormat = (dateString) => {
+                const parts = dateString.split('/');
+                if (parts.length === 3) {
+                    const [month, day, year] = parts.map(p => p.padStart(2, '0'));
+                    return `${year}-${month}-${day}`;
+                }
+                return '';
+            };
+            
+            // Helper function to convert YYYY-MM-DD to formatted date string (MM/DD/YYYY)
+            const convertToDisplayFormat = (dateString) => {
+                // Ensure the date string is valid before creating a date object
+                if (!dateString) return '';
+                const date = new Date(dateString + 'T00:00:00');
+                // Use default local representation (usually MM/DD/YYYY or similar)
+                return date.toLocaleDateString();
+            };
+
+            const recalculateBalances = (initialAdvance) => {
+                let currentBalance = initialAdvance;
+                entries.forEach(entry => {
+                    // Recalculate deduction just in case rate changed, though not strictly required for this specific edit feature
+                    const rate = parseFloat(deductionRateInput.value);
+                    entry.deduction = entry.units * rate;
+                    
+                    currentBalance -= entry.deduction;
+                    entry.balance = currentBalance;
+                });
+            };
+
+            const renderTable = () => {
+                logTableBody.innerHTML = '';
+                
+                const advance = parseFloat(startingAdvanceInput.value);
+                if (!isNaN(advance)) {
+                    recalculateBalances(advance);
+                }
+
+                if (entries.length === 0) {
+                    noEntriesMessage.style.display = 'block';
+                } else {
+                    noEntriesMessage.style.display = 'none';
+                    entries.forEach((entry, index) => {
+                        const statusClass = entry.status === 'Delivered' 
+                            ? 'text-green-600 font-medium' 
+                            : 'text-blue-600 font-medium'; 
+
+                        const statusAction = entry.status === 'In Process' 
+                            ? `<button data-action="status" data-index="${index}" class="update-btn text-xs bg-yellow-500 hover:bg-yellow-600 text-white py-1 px-2 rounded-full transition duration-150 shadow-md mr-2">Delivered</button>`
+                            : `<span class="text-xs text-green-700 font-semibold mr-2">✅ Done</span>`;
+                        
+                        // Add Edit button to action cell regardless of status
+                        const editButton = `<button data-action="edit" data-index="${index}" class="edit-btn text-xs bg-gray-500 hover:bg-gray-600 text-white py-1 px-2 rounded-full transition duration-150 shadow-md">Edit</button>`;
+
+                        const row = document.createElement('tr');
+                        row.innerHTML = `
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${entry.date}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">${entry.title}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm ${statusClass}">${entry.status}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${entry.units}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-red-600">-${formatCurrency(entry.deduction)}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold ${entry.balance >= 0 ? 'text-green-600' : 'text-red-600'}">${formatCurrency(entry.balance)}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-center">${statusAction}${editButton}</td>
+                        `;
+                        logTableBody.appendChild(row);
+                    });
+                }
+            };
+
+            const showEditModal = (index) => {
+                currentEditIndex = index;
+                const entry = entries[index];
+                
+                // Set the modal inputs with current entry data
+                editDateInput.value = convertToDateInputFormat(entry.date);
+                editTitleInput.value = entry.title;
+                editStatusInput.value = entry.status; // Set the current status
+                editErrorMessage.textContent = '';
+                
+                editModal.style.display = 'flex';
+            };
+
+            const closeEditModal = () => {
+                editModal.style.display = 'none';
+                currentEditIndex = -1;
+            };
+
+            const saveEditChanges = () => {
+                if (currentEditIndex === -1) return;
+
+                const newDate = editDateInput.value;
+                const newTitle = editTitleInput.value.trim();
+                const newStatus = editStatusInput.value; // Get the new status
+
+                if (!newDate) {
+                    editErrorMessage.textContent = 'Date cannot be empty.';
+                    return;
+                }
+                if (newTitle === "") {
+                    editErrorMessage.textContent = 'Description cannot be empty.';
+                    return;
+                }
+
+                entries[currentEditIndex].date = convertToDisplayFormat(newDate);
+                entries[currentEditIndex].title = newTitle;
+                entries[currentEditIndex].status = newStatus; // Save the new status
+                
+                closeEditModal();
+                renderTable(); // Re-render the table to reflect changes
+            };
+
+            const handleTableAction = (event) => {
+                const target = event.target;
+                const action = target.dataset.action;
+                const index = parseInt(target.dataset.index);
+
+                if (isNaN(index) || !entries[index]) return;
+
+                if (action === 'status') {
+                    // Update Status Action (Mark Delivered button)
+                    entries[index].status = 'Delivered';
+                    renderTable();
+                } else if (action === 'edit') {
+                    // Open Edit Modal Action
+                    showEditModal(index);
+                }
+            };
+
+            // Event listener for adding new entries
+            addEntryBtn.addEventListener('click', () => {
+                const advance = parseFloat(startingAdvanceInput.value);
+                const rate = parseFloat(deductionRateInput.value);
+                const date = entryDateInput.value;
+                const title = entryTitleInput.value.trim();
+                const units = parseFloat(dailyUnitsInput.value);
+                const status = entryStatusInput.value;
+
+                errorMessage.textContent = '';
+
+                if (isNaN(advance) || isNaN(rate)) {
+                    errorMessage.textContent = 'Please set a valid Starting Advance and Deduction Rate in the Control Panel.';
+                    return;
+                }
+                if (!date || isNaN(units) || units <= 0) {
+                    errorMessage.textContent = 'Please enter a valid Date and a positive number for Daily Units.';
+                    return;
+                }
+                if (title === "") {
+                    errorMessage.textContent = 'Please enter a Title or Description for this entry.';
+                    return;
+                }
+
+                const deduction = units * rate;
+                
+                // Note: Balance calculation relies on recalculateBalances() being run on renderTable(), 
+                // so we don't strictly need to calculate newBalance here, but we will for initialization.
+                const lastBalance = entries.length > 0 ? entries[entries.length - 1].balance : advance;
+                const newBalance = lastBalance - deduction;
+
+
+                const newEntry = {
+                    date: convertToDisplayFormat(date),
+                    title: title,
+                    status: status,
+                    units: units,
+                    deduction: deduction,
+                    balance: newBalance
+                };
+
+                entries.push(newEntry);
+                renderTable(); // Re-render recalculates all balances based on the new entry.
+
+                entryTitleInput.value = '';
+                dailyUnitsInput.value = '';
+                entryStatusInput.value = 'In Process';
+                entryDateInput.valueAsDate = new Date(new Date(date).getTime() + 86400000);
+                entryTitleInput.focus();
+            });
+            
+            // Event listeners for Edit Modal
+            closeModalBtn.addEventListener('click', closeEditModal);
+            saveEditBtn.addEventListener('click', saveEditChanges);
+            editModal.addEventListener('click', (e) => {
+                if (e.target === editModal) {
+                    closeEditModal();
+                }
+            });
+
+            // Event listener for Status Update and Edit button clicks in the table
+            logTableBody.addEventListener('click', handleTableAction);
+
+            // Re-render table when control panel values change
+            startingAdvanceInput.addEventListener('input', renderTable);
+            deductionRateInput.addEventListener('input', renderTable);
+
+            renderTable();
+        });
+    </script>
+</body>
+</html>
